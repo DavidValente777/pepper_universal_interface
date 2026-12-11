@@ -1455,7 +1455,8 @@ kbd {
   margin: 0;
 }
 
-.eye-color-picker {
+.eye-color-picker,
+.story-eye-select {
   font-size: 15px;
   padding: 6px 10px;
   min-width: 130px;
@@ -1510,6 +1511,9 @@ kbd {
 .story-add-btn.dance { border-left-color: #a78bfa; }
 .story-add-btn.image { border-left-color: #e879f9; }
 .story-add-btn.sound { border-left-color: #f59e0b; }
+.story-add-btn.eyes { border-left-color: #22c55e; }
+.story-add-btn.clearTablet { border-left-color: #94a3b8; }
+.story-add-btn.comment { border-left-color: #facc15; }
 .story-secondary-btn {
   background: white;
   color: var(--text);
@@ -1552,6 +1556,61 @@ kbd {
 .story-item.dance { border-left-color: #a78bfa; }
 .story-item.image { border-left-color: #e879f9; }
 .story-item.sound { border-left-color: #f59e0b; }
+.story-item.eyes { border-left-color: #22c55e; }
+.story-item.clearTablet { border-left-color: #94a3b8; }
+/* Comments: notes for the operator, styled apart from what Pepper plays */
+.story-item.comment {
+  border-left-color: #facc15;
+  background: #fefce8;
+  border-style: dashed dashed dashed solid;
+}
+.story-item.comment .story-play,
+.story-item.comment .story-played {
+  visibility: hidden;
+}
+.story-item.comment .story-type {
+  color: #a16207;
+}
+.story-comment {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.35;
+  color: #713f12;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px dashed #facc15;
+  border-radius: 6px;
+  resize: none;
+  overflow: hidden;
+}
+.story-eye-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--input-border);
+  flex: none;
+}
+.story-note {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.story-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.story-name-row label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.story-name-row input {
+  flex: 1;
+  max-width: 420px;
+}
 .story-item.played { background: #f0fdf4; }
 .story-item.playing { background: #eff6ff; box-shadow: 0 0 0 2px var(--primary) inset; }
 .story-item.dragging { opacity: 0.4; }
@@ -1776,6 +1835,13 @@ kbd {
 }
 .story-sliders {
   flex: 1;
+}
+.story-quick {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }
 .story-stop-btn {
   flex: none;

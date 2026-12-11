@@ -7,8 +7,8 @@ const storyOf = (...items) => ({ version: 1, eyeColor: "#ffffff", items });
 const say = (id, text = "hi") => ({ id, type: "say", text, played: false });
 
 test("emptyStory has no items and white eyes", () => {
-  assert.deepEqual(st.emptyStory(), { version: 1, eyeColor: "#ffffff", items: [] });
-  assert.deepEqual(st.STORY_ITEM_TYPES, ["say", "animatedSay", "dance", "image", "sound"]);
+  assert.deepEqual(st.emptyStory(), { version: 1, name: "", eyeColor: "#ffffff", items: [] });
+  assert.deepEqual(st.STORY_ITEM_TYPES, ["say", "animatedSay", "dance", "image", "sound", "eyes", "clearTablet", "comment"]);
 });
 
 test("makeItem shapes each kind", () => {
@@ -17,6 +17,38 @@ test("makeItem shapes each kind", () => {
   assert.deepEqual(st.makeItem("dance", "c"), { id: "c", type: "dance", played: false, motion: "" });
   assert.deepEqual(st.makeItem("image", "d"), { id: "d", type: "image", played: false, name: "", imageData: "" });
   assert.deepEqual(st.makeItem("sound", "e"), { id: "e", type: "sound", played: false, name: "", audioData: "", motion: "" });
+  assert.deepEqual(st.makeItem("eyes", "f"), { id: "f", type: "eyes", played: false, color: "#ffffff" });
+  assert.deepEqual(st.makeItem("clearTablet", "g"), { id: "g", type: "clearTablet", played: false });
+  assert.deepEqual(st.makeItem("comment", "h"), { id: "h", type: "comment", played: false, text: "" });
+});
+
+test("validateStory keeps eye colour items with a #rrggbb colour and clear tablet items", () => {
+  let n = 0;
+  const { story, dropped } = st.validateStory({
+    items: [
+      { type: "eyes", color: "#FF0000" },
+      { type: "eyes", color: "red" },
+      { type: "eyes" },
+      { type: "clearTablet", played: true, extra: 1 },
+    ],
+  }, () => `id${++n}`);
+  assert.equal(dropped, 2);
+  assert.deepEqual(story.items, [
+    { id: "id1", type: "eyes", played: false, color: "#ff0000" },
+    { id: "id2", type: "clearTablet", played: true },
+  ]);
+});
+
+test("validateStory keeps a cleaned story name, and none is an empty name", () => {
+  assert.equal(st.validateStory({ name: "  Act 1: the/robot  ", items: [] }, () => "x").story.name, "Act 1 therobot");
+  assert.equal(st.validateStory({ name: 5, items: [] }, () => "x").story.name, "");
+  assert.equal(st.validateStory({ items: [] }, () => "x").story.name, "");
+});
+
+test("storyFileName uses the name, or pepper_story without one", () => {
+  assert.equal(st.storyFileName("Act 1 — Hello"), "Act 1 — Hello.json");
+  assert.equal(st.storyFileName(" ?/ "), "pepper_story.json");
+  assert.equal(st.storyFileName(""), "pepper_story.json");
 });
 
 test("validateStory keeps sounds with audio data URIs or none yet", () => {
@@ -99,4 +131,13 @@ test("validateStory defaults a bad eye colour and refuses non-stories", () => {
   for (const bad of [null, [], { items: "x" }, "story"]) {
     assert.throws(() => st.validateStory(bad, () => "x"), /not a Pepper story file/);
   }
+});
+
+test("validateStory keeps comments with text", () => {
+  let n = 0;
+  const { story, dropped } = st.validateStory({
+    items: [{ type: "comment", text: "Wait for the laugh" }, { type: "comment" }],
+  }, () => `id${++n}`);
+  assert.equal(dropped, 1);
+  assert.deepEqual(story.items, [{ id: "id1", type: "comment", played: false, text: "Wait for the laugh" }]);
 });

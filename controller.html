@@ -93,7 +93,7 @@
           </div>
           <div class="slider-group">
             <label for="wordGapSlider">Word gap <span id="wordGapValue" class="slider-value">–</span></label>
-            <input type="range" id="wordGapSlider" min="0" max="300" step="10" value="0" disabled />
+            <input type="range" id="wordGapSlider" min="0" max="300" step="5" value="0" disabled />
           </div>
           <div class="slider-group">
             <label for="brightnessSlider">Tablet brightness <span id="brightnessValue" class="slider-value">–</span></label>
@@ -331,7 +331,7 @@
               </div>
               <div class="slider-group">
                 <label for="storyWordGapSlider">Word gap <span id="storyWordGapValue" class="slider-value">–</span></label>
-                <input type="range" id="storyWordGapSlider" min="0" max="300" step="10" value="0" disabled />
+                <input type="range" id="storyWordGapSlider" min="0" max="300" step="5" value="0" disabled />
               </div>
               <div class="slider-group">
                 <label for="storyBrightnessSlider">Tablet brightness <span id="storyBrightnessValue" class="slider-value">–</span></label>
@@ -342,11 +342,19 @@
                 <select id="storyEyeColorPicker" class="eye-color-picker" disabled></select>
               </div>
             </div>
-            <button id="storyStopBtn" class="story-stop-btn" title="Stop speech, sounds, dances and motions now" disabled>STOP</button>
+            <div class="story-quick">
+              <button id="storyStopBtn" class="story-stop-btn" title="Stop speech, sounds, dances and motions now" disabled>STOP</button>
+              <button id="storyClearTabletBtn" class="story-secondary-btn" title="Remove any text, image, video or webpage from Pepper's tablet" disabled>Clear tablet</button>
+            </div>
           </div>
 
           <div id="storyLoadError" class="story-load-error" hidden>
             Could not load the saved story — changes are not being saved. Reload the page to try again.
+          </div>
+
+          <div class="story-name-row">
+            <label for="storyName">Story name</label>
+            <input type="text" id="storyName" maxlength="80" placeholder="Untitled story — used as the file name when you export" autocomplete="off" />
           </div>
 
           <div class="story-toolbar">
@@ -356,6 +364,9 @@
               <button id="storyAddDance" class="story-add-btn dance">+ Dance</button>
               <button id="storyAddImage" class="story-add-btn image">+ Image</button>
               <button id="storyAddSound" class="story-add-btn sound">+ Sound</button>
+              <button id="storyAddEyes" class="story-add-btn eyes">+ Eye colour</button>
+              <button id="storyAddClearTablet" class="story-add-btn clearTablet">+ Clear tablet</button>
+              <button id="storyAddComment" class="story-add-btn comment" title="A note to guide you; drag it between blocks">+ Comment</button>
             </div>
             <div class="story-file">
               <span id="storySaveStatus" class="story-save-status"></span>

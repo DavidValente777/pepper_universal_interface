@@ -348,3 +348,59 @@ test("⬇ is disabled while disconnected", async () => {
   const disabled = await page.evaluate(`return document.querySelector("#storyList .story-audio").disabled;`);
   assert.equal(disabled, true);
 });
+
+test("eye colour ▶ sets Pepper's eyes and the pickers", async () => {
+  await fresh([item("a", "eyes", { color: "#00ff00" })]);
+  const result = await page.evaluate(`
+    ${PLAY(0)}
+    await new Promise((r) => setTimeout(r, 100));
+    return { bodies: ${BODIES("/eyes")}, picker: document.getElementById("storyEyeColorPicker").value,
+      played: story.items[0].played };`);
+  assert.deepEqual(result, { bodies: [{ color: "#00ff00" }], picker: "#00ff00", played: true });
+});
+
+test("clear tablet ▶ and the Clear tablet button clear the tablet", async () => {
+  await fresh([item("a", "clearTablet")]);
+  const count = await page.evaluate(`
+    ${PLAY(0)}
+    document.getElementById("storyClearTabletBtn").click();
+    await new Promise((r) => setTimeout(r, 100));
+    return __bridge.calls.filter((c) => c.path === "/clear-tablet").length;`);
+  assert.equal(count, 2);
+});
+
+test("the word gap slider moves in 5 ms steps", async () => {
+  await fresh([]);
+  const result = await page.evaluate(`
+    const slider = document.getElementById("storyWordGapSlider");
+    slider.value = 37;
+    slider.dispatchEvent(new Event("input"));
+    await new Promise((r) => setTimeout(r, 300));
+    return { value: slider.value, twinStep: document.getElementById("wordGapSlider").step,
+      bodies: ${BODIES("/set-word-gap")} };`);
+  assert.deepEqual(result, { value: "35", twinStep: "5", bodies: [{ value: 35 }] });
+});
+
+test("comments are not numbered, can't be played, and don't shift the numbers", async () => {
+  await fresh([item("a", "say", { text: "Hi" }), item("c", "comment", { text: "Pause here" }), item("b", "say", { text: "Bye" })]);
+  const result = await page.evaluate(`
+    const rows = [...document.querySelectorAll("#storyList .story-item")];
+    return { numbers: rows.map((li) => li.querySelector(".story-number").textContent),
+      playDisabled: rows[1].querySelector(".story-play").disabled,
+      note: rows[1].querySelector(".story-comment").value,
+      audio: rows[1].querySelector(".story-audio") === null };`);
+  assert.deepEqual(result, { numbers: ["1", "", "2"], playDisabled: true, note: "Pause here", audio: true });
+});
+
+test("+ Comment adds a note that is saved with the story", async () => {
+  await fresh([]);
+  const saved = await page.evaluate(`
+    document.getElementById("storyAddComment").click();
+    const box = document.querySelector("#storyList .story-comment");
+    const focused = document.activeElement === box;
+    box.value = "Look at camera 2";
+    box.dispatchEvent(new Event("input"));
+    await saveStoryNow();
+    return { focused, items: __bridge.story.items.map(({ type, text }) => ({ type, text })) };`);
+  assert.deepEqual(saved, { focused: true, items: [{ type: "comment", text: "Look at camera 2" }] });
+});

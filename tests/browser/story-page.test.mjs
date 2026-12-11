@@ -180,3 +180,62 @@ test("export downloads the story", async () => {
   assert.equal(exported.eyeColor, "#123456");
   assert.deepEqual(exported.items.map((i) => i.text), ["Hello"]);
 });
+
+// Clicks Export and returns the downloaded file's name and story
+const EXPORT = `
+  let blob = null;
+  URL.createObjectURL = (b) => { blob = b; return "blob:x"; };
+  URL.revokeObjectURL = () => {};
+  let fileName = null;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { fileName = this.download; };
+  document.getElementById("storyExport").click();
+  HTMLAnchorElement.prototype.click = click;
+  return { fileName, story: JSON.parse(await blob.text()) };`;
+
+test("the story name is saved and names the exported file", async () => {
+  await fresh({ version: 1, name: "Old", eyeColor: "#ffffff", items: [] });
+  const result = await page.evaluate(`
+    const input = document.getElementById("storyName");
+    const loaded = input.value;
+    input.value = "Act 1: Hello";
+    input.dispatchEvent(new Event("input"));
+    await saveStoryNow();
+    return { loaded, saved: __bridge.story.name, ...(await (async () => { ${EXPORT} })()) };`);
+  assert.equal(result.loaded, "Old");
+  assert.equal(result.saved, "Act 1: Hello");
+  assert.equal(result.fileName, "Act 1 Hello.json");
+  assert.equal(result.story.name, "Act 1: Hello");
+});
+
+test("export asks for a name when the story has none", async () => {
+  await fresh({ version: 1, eyeColor: "#ffffff", items: [] });
+  const result = await page.evaluate(`
+    window.prompt = () => "Finale";
+    const out = await (async () => { ${EXPORT} })();
+    return { ...out, field: document.getElementById("storyName").value };`);
+  assert.deepEqual([result.fileName, result.story.name, result.field], ["Finale.json", "Finale", "Finale"]);
+});
+
+test("an imported file without a name is named after the file", async () => {
+  await fresh({ version: 1, eyeColor: "#ffffff", items: [] });
+  const name = await page.evaluate(`
+    await importStory(new File([JSON.stringify({ items: [] })], "Scene 2.json"));
+    return document.getElementById("storyName").value;`);
+  assert.equal(name, "Scene 2");
+});
+
+test("+ Eye colour and + Clear tablet add their blocks", async () => {
+  await fresh();
+  const result = await page.evaluate(`
+    document.getElementById("storyAddEyes").click();
+    document.getElementById("storyAddClearTablet").click();
+    const select = document.querySelector("#storyList .story-eye-select");
+    select.value = "#ff0000";
+    select.dispatchEvent(new Event("change"));
+    return { labels: [...document.querySelectorAll("#storyList .story-type")].map((el) => el.textContent),
+      items: story.items.map(({ type, color }) => ({ type, color })) };`);
+  assert.deepEqual(result.labels, ["Eye colour", "Clear tablet"]);
+  assert.deepEqual(result.items, [{ type: "eyes", color: "#ff0000" }, { type: "clearTablet" }]);
+  assert.deepEqual(page.exceptions, []);
+});

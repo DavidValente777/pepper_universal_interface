@@ -3,7 +3,10 @@
 // The story is saved on the laptop through the bridge (GET/POST /story).
 // Uses story.js for the model and controller.js for shared helpers.
 
-const STORY_TYPE_LABELS = { say: "Say", animatedSay: "Animated say", dance: "Dance", image: "Image", sound: "Sound" };
+const STORY_TYPE_LABELS = {
+  say: "Say", animatedSay: "Animated say", dance: "Dance", image: "Image", sound: "Sound",
+  eyes: "Eye colour", clearTablet: "Clear tablet", comment: "Comment",
+};
 const STORY_SAVE_DELAY_MS = 500;
 const STORY_UNDO_MS = 6000;
 
@@ -141,6 +144,19 @@ function storyItemBody(item, li) {
     });
     body.appendChild(box);
     requestAnimationFrame(() => growTextarea(box));
+  } else if (item.type === "comment") {
+    // A note for the operator: never sent to Pepper
+    const box = document.createElement("textarea");
+    box.className = "story-comment";
+    box.rows = 1;
+    box.placeholder = "A note to guide you (not said by Pepper)";
+    box.value = item.text;
+    box.addEventListener("input", () => {
+      growTextarea(box);
+      setStory(updateItem(story, item.id, { text: box.value }), { render: false });
+    });
+    body.appendChild(box);
+    requestAnimationFrame(() => growTextarea(box));
   } else if (item.type === "dance") {
     const root = document.createElement("div");
     root.className = "motion-picker";
@@ -210,6 +226,26 @@ function storyItemBody(item, li) {
       body.appendChild(preview);
     }
     storySoundDance(item, body);
+  } else if (item.type === "eyes") {
+    // Not an .eye-color-picker: those follow the robot's current colour
+    const select = document.createElement("select");
+    select.className = "story-eye-select";
+    select.setAttribute("aria-label", "Eye colour");
+    EYE_COLORS.forEach(([name, value]) => select.add(new Option(name, value)));
+    showEyeColor(select, item.color);
+    const swatch = document.createElement("span");
+    swatch.className = "story-eye-swatch";
+    swatch.style.background = item.color;
+    select.addEventListener("change", () => {
+      swatch.style.background = select.value;
+      setStory(updateItem(story, item.id, { color: select.value }), { render: false });
+    });
+    body.append(swatch, select);
+  } else if (item.type === "clearTablet") {
+    const note = document.createElement("span");
+    note.className = "story-note";
+    note.textContent = "Removes the text, image, video or webpage from the tablet";
+    body.appendChild(note);
   }
 }
 
@@ -272,13 +308,19 @@ function readSoundFile(file) {
   });
 }
 
-function createStoryItemElement(item, index) {
+// Position among the items that can be played: comments are not numbered
+function storyItemNumber(item) {
+  const before = story.items.slice(0, story.items.indexOf(item) + 1);
+  return before.filter((i) => i.type !== "comment").length;
+}
+
+function createStoryItemElement(item) {
   const li = document.createElement("li");
   li.className = `story-item ${item.type}` + (item.played ? " played" : "");
   li.dataset.id = item.id;
   li.innerHTML = `
     <span class="story-drag" draggable="true" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
-    <span class="story-number">${index + 1}</span>
+    <span class="story-number">${item.type === "comment" ? "" : storyItemNumber(item)}</span>
     <button class="story-play" title="Play now" aria-label="Play now">▶</button>
     <span class="story-type">${escapeHtml(STORY_TYPE_LABELS[item.type])}</span>
     <div class="story-body"></div>
@@ -313,8 +355,10 @@ function renderStory() {
   storyPickers.splice(0).forEach(destroyMotionPicker);
   const list = storyEl("storyList");
   list.innerHTML = "";
-  story.items.forEach((item, index) => list.appendChild(createStoryItemElement(item, index)));
+  story.items.forEach((item) => list.appendChild(createStoryItemElement(item)));
   storyEl("storyEmpty").hidden = story.items.length > 0;
+  const name = storyEl("storyName");
+  if (document.activeElement !== name) name.value = story.name || "";
 }
 
 // ─── Editing ─────────────────────────────────────────────────────────────────
@@ -324,7 +368,7 @@ function addStoryItem(type) {
   const items = storyEl("storyList").querySelectorAll(".story-item");
   const last = items[items.length - 1];
   last?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  last?.querySelector(".story-text")?.focus();
+  last?.querySelector(".story-text, .story-comment")?.focus();
 }
 
 function hideStoryUndo() {
@@ -394,7 +438,7 @@ function attachStoryDrag(li, id) {
 // ─── Playing ─────────────────────────────────────────────────────────────────
 
 function canPlayStoryItem(item) {
-  return isConnected && !(item.type === "image" && !item.imageData) && !(item.type === "sound" && !item.audioData);
+  return isConnected && item.type !== "comment" && !(item.type === "image" && !item.imageData) && !(item.type === "sound" && !item.audioData);
 }
 
 function storyItemElement(id) {
@@ -429,6 +473,19 @@ function storyItemRequest(item) {
     // the sound ends.
     return { send: () => postJson("/play-sound", { audioData: item.audioData, motion: item.motion || "" }) };
   }
+  if (item.type === "eyes") {
+    return {
+      send: async () => {
+        const r = await postJson("/eyes", { color: item.color });
+        if (r.ok) setEyeColor(item.color, { send: false }); // the pickers show the new colour
+        return r;
+      },
+    };
+  }
+  if (item.type === "clearTablet") {
+    return { send: () => postJson("/clear-tablet") };
+  }
+  if (item.type === "comment") return { error: "" }; // nothing to play
   return { error: `Unknown item type "${item.type}"` };
 }
 
@@ -469,7 +526,7 @@ async function playStoryItem(id) {
 
 // "02_hello-there-pepper-here-nice": script position plus the first words
 function storyAudioFileName(item, extension) {
-  const number = String(story.items.indexOf(item) + 1).padStart(2, "0");
+  const number = String(storyItemNumber(item)).padStart(2, "0");
   const words = item.text
     .toLowerCase()
     .normalize("NFKD")
@@ -546,6 +603,7 @@ function resetStoryMarks() {
 function onStoryConnection(connected) {
   storyEl("storyNotConnected").hidden = connected;
   storyEl("storyStopBtn").disabled = !connected;
+  storyEl("storyClearTabletBtn").disabled = !connected;
   story.items.forEach((item) => {
     const play = storyItemElement(item.id)?.querySelector(".story-play");
     if (play) play.disabled = !canPlayStoryItem(item);
@@ -557,12 +615,19 @@ function onStoryConnection(connected) {
 
 // ─── Export / Import ─────────────────────────────────────────────────────────
 
+// Asks for a name the first time; the name is kept with the story
 function exportStory() {
+  if (!cleanStoryName(story.name || "")) {
+    const answer = prompt("Name this story", "");
+    if (answer === null) return;
+    const name = cleanStoryName(answer);
+    if (name) setStory({ ...story, name });
+  }
   const blob = new Blob([JSON.stringify(story, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "pepper_story.json";
+  a.download = storyFileName(story.name || "");
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -580,6 +645,8 @@ async function importStory(file) {
   }
   const count = (n) => `${n} item${n === 1 ? "" : "s"}`;
   if (story.items.length > 0 && !confirm(`Replace the current story (${count(story.items.length)})?`)) return;
+  // A file without a name is named after the file
+  if (!parsed.story.name) parsed.story.name = cleanStoryName(file.name.replace(/\.json$/i, ""));
   hideStoryUndo();
   setStory(parsed.story);
   storyLoadedHook();
@@ -595,6 +662,11 @@ storyEl("storyAddAnimatedSay").addEventListener("click", () => addStoryItem("ani
 storyEl("storyAddDance").addEventListener("click", () => addStoryItem("dance"));
 storyEl("storyAddImage").addEventListener("click", () => addStoryItem("image"));
 storyEl("storyAddSound").addEventListener("click", () => addStoryItem("sound"));
+storyEl("storyAddEyes").addEventListener("click", () => addStoryItem("eyes"));
+storyEl("storyAddClearTablet").addEventListener("click", () => addStoryItem("clearTablet"));
+storyEl("storyAddComment").addEventListener("click", () => addStoryItem("comment"));
+storyEl("storyClearTabletBtn").addEventListener("click", clearScreen);
+storyEl("storyName").addEventListener("input", (e) => setStory({ ...story, name: e.target.value }, { render: false }));
 storyEl("storyUndoBtn").addEventListener("click", undoStoryDelete);
 storyEl("storyExport").addEventListener("click", exportStory);
 storyEl("storyImportBtn").addEventListener("click", () => storyEl("storyImportInput").click());

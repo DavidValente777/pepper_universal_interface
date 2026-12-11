@@ -2,21 +2,24 @@
 // fires one at a time during filming. Pure helpers shared by story-page.js
 // and the Node tests: no DOM access, and inputs are never modified.
 
-const STORY_ITEM_TYPES = ["say", "animatedSay", "dance", "image", "sound"];
+const STORY_ITEM_TYPES = ["say", "animatedSay", "dance", "image", "sound", "eyes", "clearTablet", "comment"];
+const STORY_NAME_MAX = 80;
 const DEFAULT_EYE_COLOR = "#ffffff";
 const EYE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 function emptyStory() {
-  return { version: 1, eyeColor: DEFAULT_EYE_COLOR, items: [] };
+  return { version: 1, name: "", eyeColor: DEFAULT_EYE_COLOR, items: [] };
 }
 
 function makeItem(type, id) {
   const item = { id, type, played: false };
-  if (type === "say" || type === "animatedSay") return { ...item, text: "" };
+  if (type === "say" || type === "animatedSay" || type === "comment") return { ...item, text: "" };
   if (type === "dance") return { ...item, motion: "" };
   if (type === "image") return { ...item, name: "", imageData: "" };
   // motion: optional dance that starts together with the sound
   if (type === "sound") return { ...item, name: "", audioData: "", motion: "" };
+  if (type === "eyes") return { ...item, color: DEFAULT_EYE_COLOR };
+  if (type === "clearTablet") return item;
   throw new Error(`Unknown story item type "${type}"`);
 }
 
@@ -66,6 +69,7 @@ function validateItem(raw) {
   switch (raw.type) {
     case "say":
     case "animatedSay":
+    case "comment":
       return typeof raw.text === "string" ? { type: raw.type, played, text: raw.text } : null;
     case "dance":
       return typeof raw.motion === "string" ? { type: raw.type, played, motion: raw.motion } : null;
@@ -82,9 +86,29 @@ function validateItem(raw) {
             motion: typeof raw.motion === "string" ? raw.motion : "" }
         : null;
     }
+    case "eyes":
+      return typeof raw.color === "string" && EYE_COLOR_PATTERN.test(raw.color)
+        ? { type: raw.type, played, color: raw.color.toLowerCase() }
+        : null;
+    case "clearTablet":
+      return { type: raw.type, played };
     default:
       return null;
   }
+}
+
+// A story name that is safe in a file name: no path or control characters
+function cleanStoryName(name) {
+  return String(name)
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, STORY_NAME_MAX);
+}
+
+// "My story" -> "My story.json"; no name -> "pepper_story.json"
+function storyFileName(name) {
+  return (cleanStoryName(name) || "pepper_story") + ".json";
 }
 
 function validateStory(data, makeId) {
@@ -101,7 +125,8 @@ function validateStory(data, makeId) {
   const eyeColor = typeof data.eyeColor === "string" && EYE_COLOR_PATTERN.test(data.eyeColor)
     ? data.eyeColor
     : DEFAULT_EYE_COLOR;
-  return { story: { version: 1, eyeColor, items }, dropped };
+  const name = typeof data.name === "string" ? cleanStoryName(data.name) : "";
+  return { story: { version: 1, name, eyeColor, items }, dropped };
 }
 
 if (typeof module !== "undefined") {
@@ -116,5 +141,7 @@ if (typeof module !== "undefined") {
     moveItem,
     resetMarks,
     validateStory,
+    cleanStoryName,
+    storyFileName,
   };
 }
