@@ -1456,7 +1456,8 @@ kbd {
 }
 
 .eye-color-picker,
-.story-eye-select {
+.story-eye-select,
+.story-inline-select {
   font-size: 15px;
   padding: 6px 10px;
   min-width: 130px;
@@ -1514,6 +1515,8 @@ kbd {
 .story-add-btn.eyes { border-left-color: #22c55e; }
 .story-add-btn.clearTablet { border-left-color: #94a3b8; }
 .story-add-btn.comment { border-left-color: #facc15; }
+.story-add-btn.move { border-left-color: #3b82f6; }
+.story-add-btn.rotate { border-left-color: #6366f1; }
 .story-secondary-btn {
   background: white;
   color: var(--text);
@@ -1558,6 +1561,27 @@ kbd {
 .story-item.sound { border-left-color: #f59e0b; }
 .story-item.eyes { border-left-color: #22c55e; }
 .story-item.clearTablet { border-left-color: #94a3b8; }
+.story-item.move { border-left-color: #3b82f6; }
+.story-item.rotate { border-left-color: #6366f1; }
+.story-item.move .story-body,
+.story-item.rotate .story-body {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.story-inline-text {
+  color: var(--text-2);
+}
+.story-inline-number {
+  width: 80px;
+  font-size: 15px;
+  padding: 6px 8px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+}
+.story-inline-number.invalid {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
 /* Comments: notes for the operator, styled apart from what Pepper plays */
 .story-item.comment {
   border-left-color: #facc15;

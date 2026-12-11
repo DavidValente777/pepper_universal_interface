@@ -2,7 +2,11 @@
 // fires one at a time during filming. Pure helpers shared by story-page.js
 // and the Node tests: no DOM access, and inputs are never modified.
 
-const STORY_ITEM_TYPES = ["say", "animatedSay", "dance", "image", "sound", "eyes", "clearTablet", "comment"];
+const STORY_ITEM_TYPES = ["say", "animatedSay", "dance", "image", "sound", "eyes", "clearTablet", "comment", "move", "rotate"];
+const MOVE_DIRECTIONS = ["forward", "backward", "left", "right"];
+const MOVE_MAX_SECONDS = 10; // the bridge refuses longer moves
+const MOVE_SPEEDS = [0.3, 0.6, 1]; // slow, normal, fast
+const ROTATE_DIRECTIONS = ["left", "right"];
 const STORY_NAME_MAX = 80;
 const DEFAULT_EYE_COLOR = "#ffffff";
 const EYE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -20,6 +24,8 @@ function makeItem(type, id) {
   if (type === "sound") return { ...item, name: "", audioData: "", motion: "" };
   if (type === "eyes") return { ...item, color: DEFAULT_EYE_COLOR };
   if (type === "clearTablet") return item;
+  if (type === "move") return { ...item, direction: "forward", seconds: 2, speed: 0.6 };
+  if (type === "rotate") return { ...item, direction: "left", degrees: 90 };
   throw new Error(`Unknown story item type "${type}"`);
 }
 
@@ -61,6 +67,14 @@ function resetMarks(story) {
   return { ...story, items: story.items.map((item) => ({ ...item, played: false })) };
 }
 
+function isMoveSeconds(value) {
+  return typeof value === "number" && value > 0 && value <= MOVE_MAX_SECONDS;
+}
+
+function isRotateDegrees(value) {
+  return typeof value === "number" && value > 0 && value <= 360;
+}
+
 // Returns the item with only its known fields, or null when the page could
 // not safely render and play it
 function validateItem(raw) {
@@ -92,6 +106,15 @@ function validateItem(raw) {
         : null;
     case "clearTablet":
       return { type: raw.type, played };
+    case "move":
+      return MOVE_DIRECTIONS.includes(raw.direction) && isMoveSeconds(raw.seconds)
+        ? { type: raw.type, played, direction: raw.direction, seconds: raw.seconds,
+            speed: MOVE_SPEEDS.includes(raw.speed) ? raw.speed : 0.6 }
+        : null;
+    case "rotate":
+      return ROTATE_DIRECTIONS.includes(raw.direction) && isRotateDegrees(raw.degrees)
+        ? { type: raw.type, played, direction: raw.direction, degrees: raw.degrees }
+        : null;
     default:
       return null;
   }
@@ -142,6 +165,8 @@ if (typeof module !== "undefined") {
     resetMarks,
     validateStory,
     cleanStoryName,
+    isMoveSeconds,
+    isRotateDegrees,
     storyFileName,
   };
 }

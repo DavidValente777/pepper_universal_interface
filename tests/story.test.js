@@ -8,7 +8,7 @@ const say = (id, text = "hi") => ({ id, type: "say", text, played: false });
 
 test("emptyStory has no items and white eyes", () => {
   assert.deepEqual(st.emptyStory(), { version: 1, name: "", eyeColor: "#ffffff", items: [] });
-  assert.deepEqual(st.STORY_ITEM_TYPES, ["say", "animatedSay", "dance", "image", "sound", "eyes", "clearTablet", "comment"]);
+  assert.deepEqual(st.STORY_ITEM_TYPES, ["say", "animatedSay", "dance", "image", "sound", "eyes", "clearTablet", "comment", "move", "rotate"]);
 });
 
 test("makeItem shapes each kind", () => {
@@ -140,4 +140,31 @@ test("validateStory keeps comments with text", () => {
   }, () => `id${++n}`);
   assert.equal(dropped, 1);
   assert.deepEqual(story.items, [{ id: "id1", type: "comment", played: false, text: "Wait for the laugh" }]);
+});
+
+test("makeItem gives Move and Rotate sensible defaults", () => {
+  assert.deepEqual(st.makeItem("move", "m"), { id: "m", type: "move", played: false, direction: "forward", seconds: 2, speed: 0.6 });
+  assert.deepEqual(st.makeItem("rotate", "r"), { id: "r", type: "rotate", played: false, direction: "left", degrees: 90 });
+});
+
+test("validateStory keeps valid Move and Rotate items only", () => {
+  let n = 0;
+  const { story, dropped } = st.validateStory({
+    items: [
+      { type: "move", direction: "backward", seconds: 1.5, speed: 1 },
+      { type: "move", direction: "left", seconds: 3 }, // no speed: normal
+      { type: "move", direction: "up", seconds: 1 },
+      { type: "move", direction: "forward", seconds: 11 },
+      { type: "move", direction: "forward", seconds: "2" },
+      { type: "rotate", direction: "right", degrees: 180 },
+      { type: "rotate", direction: "right", degrees: 0 },
+      { type: "rotate", direction: "around", degrees: 90 },
+    ],
+  }, () => `id${++n}`);
+  assert.equal(dropped, 5);
+  assert.deepEqual(story.items, [
+    { id: "id1", type: "move", played: false, direction: "backward", seconds: 1.5, speed: 1 },
+    { id: "id2", type: "move", played: false, direction: "left", seconds: 3, speed: 0.6 },
+    { id: "id3", type: "rotate", played: false, direction: "right", degrees: 180 },
+  ]);
 });

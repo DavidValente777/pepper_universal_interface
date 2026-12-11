@@ -93,6 +93,80 @@ class BridgeTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode("utf-8")
 
+    # /move-for and /rotate (Story Move / Rotate blocks)
+
+    def awake_motion(self):
+        bridge.motion = MagicMock()
+        bridge.motion.robotIsWakeUp.return_value = True
+        bridge.memory = MagicMock()
+        bridge.memory.getData.return_value = False  # charging flap closed
+        return bridge.motion
+
+    def test_move_for_drives_then_stops_after_the_time(self):
+        motion = self.awake_motion()
+        status, _ = self.request("POST", "/move-for", {"direction": "forward", "seconds": 0.2, "speed": 0.5})
+        self.assertEqual(status, 200)
+        motion.move.assert_called_once_with(0.5 * bridge.DRIVE_MAX_LINEAR, 0.0, 0.0)
+        motion.stopMove.assert_not_called()
+        time.sleep(0.4)
+        motion.stopMove.assert_called_once()
+
+    def test_move_for_left_slides_sideways(self):
+        motion = self.awake_motion()
+        self.request("POST", "/move-for", {"direction": "left", "seconds": 0.1, "speed": 1})
+        motion.move.assert_called_once_with(0.0, bridge.DRIVE_MAX_LINEAR, 0.0)
+
+    def test_a_new_move_keeps_the_old_timer_from_stopping_it(self):
+        motion = self.awake_motion()
+        self.request("POST", "/move-for", {"direction": "forward", "seconds": 0.2})
+        self.request("POST", "/move-for", {"direction": "backward", "seconds": 0.6})
+        time.sleep(0.4)
+        motion.stopMove.assert_not_called()
+        time.sleep(0.4)
+        motion.stopMove.assert_called_once()
+
+    def test_move_for_refuses_bad_input(self):
+        motion = self.awake_motion()
+        for body in ({"direction": "up", "seconds": 1}, {"direction": "forward", "seconds": 0},
+                     {"direction": "forward", "seconds": 11}, {"direction": "forward", "seconds": "x"}):
+            status, _ = self.request("POST", "/move-for", body)
+            self.assertEqual(status, 400, body)
+        motion.move.assert_not_called()
+
+    def test_move_for_while_resting_says_so(self):
+        motion = self.awake_motion()
+        motion.robotIsWakeUp.return_value = False
+        status, body = self.request("POST", "/move-for", {"direction": "forward", "seconds": 1})
+        self.assertEqual(status, 500)
+        self.assertIn("Wake Up", json.loads(body)["error"])
+        motion.move.assert_not_called()
+
+    def test_rotate_turns_by_the_angle_in_radians(self):
+        motion = self.awake_motion()
+        status, _ = self.request("POST", "/rotate", {"degrees": -90})
+        self.assertEqual(status, 200)
+        args, kwargs = motion.moveTo.call_args
+        self.assertEqual(args[:2], (0.0, 0.0))
+        self.assertAlmostEqual(args[2], -1.5707963, places=5)
+        self.assertEqual(kwargs, {"_async": True})
+
+    def test_rotate_refuses_bad_angles(self):
+        motion = self.awake_motion()
+        for degrees in (0, 361, "x", None):
+            status, _ = self.request("POST", "/rotate", {"degrees": degrees})
+            self.assertEqual(status, 400, degrees)
+        motion.moveTo.assert_not_called()
+
+    def test_stop_ends_a_timed_move(self):
+        motion = self.awake_motion()
+        bridge.behavior_manager = MagicMock()
+        bridge.behavior_manager.getRunningBehaviors.return_value = []
+        self.request("POST", "/move-for", {"direction": "forward", "seconds": 0.3})
+        self.request("POST", "/stop-motion")
+        self.assertEqual(motion.stopMove.call_count, 1)
+        time.sleep(0.5)
+        self.assertEqual(motion.stopMove.call_count, 1)  # the timer saw it was stopped already
+
     # /speak
 
     def test_speak_plain_uses_tts(self):

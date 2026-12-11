@@ -14,6 +14,7 @@ import threading
 import time
 import qi
 import json
+import math
 import re
 import array
 import base64
@@ -290,6 +291,13 @@ drive_lock = threading.Lock()
 drive_active = False
 drive_last_command = 0.0
 drive_started = 0.0
+
+# Story Move / Rotate blocks: one move at a time; a new one (or STOP) ends
+# the one before it. Move is timed, so it is capped for safety.
+TIMED_MOVE_DIRECTIONS = {"forward": (1, 0), "backward": (-1, 0), "left": (0, 1), "right": (0, -1)}
+TIMED_MOVE_MAX_SECONDS = 10.0
+timed_move_lock = threading.Lock()
+timed_move_id = 0
 
 # Camera feed. The browser fetches /camera frame by frame; the bridge keeps
 # the feed's ALVideoDevice subscriptions open while frames are being asked
@@ -847,6 +855,51 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(409, {"success": False, "error": message})
             return
 
+        # Story Move block: {"direction": forward|backward|left|right,
+        # "seconds": 0.1..10, "speed": 0.1..1}
+        if self.path == "/move-for":
+            if not self.require_connection_json():
+                return
+            try:
+                data = self.read_json()
+                direction = data.get("direction")
+                seconds = float(data.get("seconds"))
+                speed = clamp(float(data.get("speed", 0.6)), 0.1, 1.0)
+            except (TypeError, ValueError, AttributeError):
+                self.send_json(400, {"success": False, "error": "seconds and speed must be numbers"})
+                return
+            if direction not in TIMED_MOVE_DIRECTIONS:
+                self.send_json(400, {"success": False, "error": "direction must be forward, backward, left or right"})
+                return
+            if not 0 < seconds <= TIMED_MOVE_MAX_SECONDS:
+                self.send_json(400, {"success": False, "error": f"seconds must be more than 0 and at most {TIMED_MOVE_MAX_SECONDS:g}"})
+                return
+            try:
+                move_for(direction, seconds, speed)
+                self.send_json(200, {"success": True})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # Story Rotate block: {"degrees": -360..360}, positive turns left
+        if self.path == "/rotate":
+            if not self.require_connection_json():
+                return
+            try:
+                degrees = float(self.read_json().get("degrees"))
+            except (TypeError, ValueError, AttributeError):
+                self.send_json(400, {"success": False, "error": "degrees must be a number"})
+                return
+            if degrees == 0 or abs(degrees) > 360:
+                self.send_json(400, {"success": False, "error": "degrees must be between -360 and 360, and not 0"})
+                return
+            try:
+                rotate_by(degrees)
+                self.send_json(200, {"success": True})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
         if self.path == "/drive-stop":
             if not self.require_connection_json():
                 return
@@ -1071,6 +1124,53 @@ def drive_blocked_reason():
     return f"Pepper refused to move ({cause or 'unknown reason'})"
 
 
+def check_can_drive():
+    """Raises with the reason when Pepper's wheels can't move."""
+    if not motion.robotIsWakeUp():
+        raise RuntimeError("Pepper is resting - press Wake Up before driving")
+    try:
+        trap_open = memory.getData("BatteryTrapIsOpen")
+    except Exception:
+        trap_open = False
+    if trap_open:
+        raise RuntimeError("Pepper's charging flap is open - close it to drive (the wheels are locked while it is open)")
+
+
+def next_timed_move():
+    """Ends the running timed move's timer (if any) and returns the id for a new one."""
+    global timed_move_id
+    with timed_move_lock:
+        timed_move_id += 1
+        return timed_move_id
+
+
+def stop_timed_move_after(seconds, move_id):
+    time.sleep(seconds)
+    with timed_move_lock:
+        if timed_move_id != move_id:
+            return  # replaced by another move, or stopped already
+    try:
+        motion.stopMove()
+    except Exception as e:
+        print(f"Warning: Could not stop the timed move: {e}")
+
+
+def move_for(direction, seconds, speed):
+    """Drives `direction` for `seconds` at `speed` (0.1..1 of the driving speed), without waiting."""
+    check_can_drive()
+    x, y = TIMED_MOVE_DIRECTIONS[direction]
+    move_id = next_timed_move()
+    motion.move(x * speed * DRIVE_MAX_LINEAR, y * speed * DRIVE_MAX_LINEAR, 0.0)
+    threading.Thread(target=stop_timed_move_after, args=(seconds, move_id), daemon=True).start()
+
+
+def rotate_by(degrees):
+    """Turns on the spot, left for positive degrees, without waiting."""
+    check_can_drive()
+    next_timed_move()
+    motion.moveTo(0.0, 0.0, math.radians(degrees), _async=True)
+
+
 def drive(vx, vy, vtheta):
     """Start/update wheel movement (m/s, m/s, rad/s) and feed the watchdog."""
     global drive_active, drive_last_command, drive_started
@@ -1082,14 +1182,7 @@ def drive(vx, vy, vtheta):
             motion.stopMove()
             raise RuntimeError(drive_blocked_reason())
         if not drive_active:
-            if not motion.robotIsWakeUp():
-                raise RuntimeError("Pepper is resting - press Wake Up before driving")
-            try:
-                trap_open = memory.getData("BatteryTrapIsOpen")
-            except Exception:
-                trap_open = False
-            if trap_open:
-                raise RuntimeError("Pepper's charging flap is open - close it to drive (the wheels are locked while it is open)")
+            check_can_drive()
             drive_started = now
         motion.move(vx, vy, vtheta)
         drive_active = True
@@ -1098,6 +1191,7 @@ def drive(vx, vy, vtheta):
 
 def stop_driving(raise_errors=False):
     global drive_active
+    next_timed_move()
     with drive_lock:
         drive_active = False
         if motion is None:

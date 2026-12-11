@@ -404,3 +404,39 @@ test("+ Comment adds a note that is saved with the story", async () => {
     return { focused, items: __bridge.story.items.map(({ type, text }) => ({ type, text })) };`);
   assert.deepEqual(saved, { focused: true, items: [{ type: "comment", text: "Look at camera 2" }] });
 });
+
+test("Move ▶ drives in the chosen direction for the chosen time", async () => {
+  await fresh([item("m", "move", { direction: "forward", seconds: 2, speed: 0.6 })]);
+  const result = await page.evaluate(`
+    const li = document.querySelector("#storyList .story-item");
+    const [direction, speed] = li.querySelectorAll(".story-inline-select");
+    direction.value = "right"; direction.dispatchEvent(new Event("change"));
+    speed.value = "1"; speed.dispatchEvent(new Event("change"));
+    const seconds = li.querySelector(".story-inline-number");
+    seconds.value = "3.5"; seconds.dispatchEvent(new Event("input"));
+    ${PLAY(0)}
+    await new Promise((r) => setTimeout(r, 100));
+    return { bodies: ${BODIES("/move-for")}, saved: story.items[0] };`);
+  assert.deepEqual(result.bodies, [{ direction: "right", seconds: 3.5, speed: 1 }]);
+  assert.equal(result.saved.played, true);
+});
+
+test("a Move time over 10 s is not kept", async () => {
+  await fresh([item("m", "move", { direction: "forward", seconds: 2, speed: 0.6 })]);
+  const result = await page.evaluate(`
+    const seconds = document.querySelector("#storyList .story-inline-number");
+    seconds.value = "25"; seconds.dispatchEvent(new Event("input"));
+    const invalid = seconds.classList.contains("invalid");
+    seconds.dispatchEvent(new Event("blur"));
+    return { invalid, kept: story.items[0].seconds, shown: seconds.value };`);
+  assert.deepEqual(result, { invalid: true, kept: 2, shown: "2" });
+});
+
+test("Rotate ▶ turns left for positive degrees and right for negative", async () => {
+  await fresh([item("l", "rotate", { direction: "left", degrees: 90 }), item("r", "rotate", { direction: "right", degrees: 45 })]);
+  const bodies = await page.evaluate(`
+    ${PLAY(0)} ${PLAY(1)}
+    await new Promise((r) => setTimeout(r, 100));
+    return ${BODIES("/rotate")};`);
+  assert.deepEqual(bodies, [{ degrees: 90 }, { degrees: -45 }]);
+});

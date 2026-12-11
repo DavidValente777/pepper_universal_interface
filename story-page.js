@@ -5,7 +5,7 @@
 
 const STORY_TYPE_LABELS = {
   say: "Say", animatedSay: "Animated say", dance: "Dance", image: "Image", sound: "Sound",
-  eyes: "Eye colour", clearTablet: "Clear tablet", comment: "Comment",
+  eyes: "Eye colour", clearTablet: "Clear tablet", comment: "Comment", move: "Move", rotate: "Rotate",
 };
 const STORY_SAVE_DELAY_MS = 500;
 const STORY_UNDO_MS = 6000;
@@ -241,12 +241,71 @@ function storyItemBody(item, li) {
       setStory(updateItem(story, item.id, { color: select.value }), { render: false });
     });
     body.append(swatch, select);
+  } else if (item.type === "move") {
+    body.append(
+      storySelect(item, "direction", "Direction",
+        [["forward", "Forward"], ["backward", "Backward"], ["left", "Slide left"], ["right", "Slide right"]]),
+      storyText("for"),
+      storyNumber(item, "seconds", "Seconds", { min: 0.5, max: MOVE_MAX_SECONDS, step: 0.5 }, isMoveSeconds),
+      storyText("s at"),
+      storySelect(item, "speed", "Speed", [[0.3, "Slow"], [0.6, "Normal"], [1, "Fast"]], Number),
+      storyText("speed"),
+    );
+  } else if (item.type === "rotate") {
+    body.append(
+      storySelect(item, "direction", "Direction", [["left", "Left ↺"], ["right", "Right ↻"]]),
+      storyText("by"),
+      storyNumber(item, "degrees", "Degrees", { min: 5, max: 360, step: 5 }, isRotateDegrees),
+      storyText("°"),
+    );
   } else if (item.type === "clearTablet") {
     const note = document.createElement("span");
     note.className = "story-note";
     note.textContent = "Removes the text, image, video or webpage from the tablet";
     body.appendChild(note);
   }
+}
+
+function storyText(text) {
+  const span = document.createElement("span");
+  span.className = "story-inline-text";
+  span.textContent = text;
+  return span;
+}
+
+// A dropdown editing item[field]; parse turns the option value back into the stored type
+function storySelect(item, field, label, options, parse = String) {
+  const select = document.createElement("select");
+  select.className = "story-inline-select";
+  select.setAttribute("aria-label", label);
+  options.forEach(([value, text]) => select.add(new Option(text, String(value))));
+  select.value = String(item[field]);
+  select.addEventListener("change", () => {
+    setStory(updateItem(story, item.id, { [field]: parse(select.value) }), { render: false });
+  });
+  return select;
+}
+
+// A number box editing item[field]; only a valid number is kept, and leaving
+// the box shows the kept value again
+function storyNumber(item, field, label, { min, max, step }, isValid) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = "story-inline-number";
+  input.setAttribute("aria-label", label);
+  Object.assign(input, { min, max, step, value: item[field] });
+  input.addEventListener("input", () => {
+    const value = Number(input.value);
+    const ok = input.value !== "" && isValid(value);
+    input.classList.toggle("invalid", !ok);
+    if (ok) setStory(updateItem(story, item.id, { [field]: value }), { render: false });
+  });
+  input.addEventListener("blur", () => {
+    const current = story.items.find((i) => i.id === item.id);
+    if (current) input.value = current[field];
+    input.classList.remove("invalid");
+  });
+  return input;
 }
 
 // The optional dance inside a sound item: it starts together with the sound
@@ -485,6 +544,12 @@ function storyItemRequest(item) {
   if (item.type === "clearTablet") {
     return { send: () => postJson("/clear-tablet") };
   }
+  if (item.type === "move") {
+    return { send: () => postJson("/move-for", { direction: item.direction, seconds: item.seconds, speed: item.speed }) };
+  }
+  if (item.type === "rotate") {
+    return { send: () => postJson("/rotate", { degrees: item.direction === "left" ? item.degrees : -item.degrees }) };
+  }
   if (item.type === "comment") return { error: "" }; // nothing to play
   return { error: `Unknown item type "${item.type}"` };
 }
@@ -664,6 +729,8 @@ storyEl("storyAddImage").addEventListener("click", () => addStoryItem("image"));
 storyEl("storyAddSound").addEventListener("click", () => addStoryItem("sound"));
 storyEl("storyAddEyes").addEventListener("click", () => addStoryItem("eyes"));
 storyEl("storyAddClearTablet").addEventListener("click", () => addStoryItem("clearTablet"));
+storyEl("storyAddMove").addEventListener("click", () => addStoryItem("move"));
+storyEl("storyAddRotate").addEventListener("click", () => addStoryItem("rotate"));
 storyEl("storyAddComment").addEventListener("click", () => addStoryItem("comment"));
 storyEl("storyClearTabletBtn").addEventListener("click", clearScreen);
 storyEl("storyName").addEventListener("input", (e) => setStory({ ...story, name: e.target.value }, { render: false }));
