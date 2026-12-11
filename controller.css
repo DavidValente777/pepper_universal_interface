@@ -1489,7 +1489,14 @@ kbd {
   margin-bottom: 16px;
   font-weight: 600;
 }
+/* Stays under the app bar while scrolling, so blocks can be added anywhere */
 .story-toolbar {
+  position: sticky;
+  top: 48px;
+  z-index: 50;
+  background: var(--bg-card);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -1773,8 +1780,42 @@ kbd {
   color: #d1d5db;
   cursor: not-allowed;
 }
-.story-delete {
+.story-tools {
   grid-area: del;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.story-copy,
+.story-paste {
+  background: none;
+  color: var(--text-2);
+  font-size: 18px;
+  padding: 6px 8px;
+}
+.story-copy:hover,
+.story-paste:hover {
+  background: #e0e7ff;
+}
+.story-paste[hidden] {
+  display: none;
+}
+.story-item.pasted {
+  animation: story-pasted 1.2s ease-out;
+}
+@keyframes story-pasted {
+  from { box-shadow: 0 0 0 3px var(--primary); }
+  to { box-shadow: 0 0 0 0 transparent; }
+}
+.story-add-btn.paste {
+  background: white;
+  color: var(--primary);
+  border: 1px dashed var(--primary);
+}
+.story-add-btn.paste[hidden] {
+  display: none;
+}
+.story-delete {
   background: none;
   color: var(--text-2);
   font-size: 18px;

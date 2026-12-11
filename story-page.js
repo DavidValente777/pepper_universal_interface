@@ -19,6 +19,7 @@ let storyUnsaved = false; // a change has not reached the bridge yet
 let storyUndo = null; // { item, index } of the last deleted item
 let storyUndoTimer = null;
 let draggedStoryId = null;
+let storyClipboard = null; // copy of the last block copied with ⧉
 const storyPickers = [];
 
 function nextStoryId() {
@@ -386,10 +387,16 @@ function createStoryItemElement(item) {
     <span class="story-played" title="Played">✓</span>${isSpeechItem(item)
       ? '<button class="story-audio" title="Download this line as an audio file" aria-label="Download as audio">⬇</button>'
       : ""}
-    <button class="story-delete" title="Delete" aria-label="Delete">🗑</button>
+    <div class="story-tools">
+      <button class="story-paste" title="Paste below" aria-label="Paste below">📋</button>
+      <button class="story-copy" title="Copy this block" aria-label="Copy">⧉</button>
+      <button class="story-delete" title="Delete" aria-label="Delete">🗑</button>
+    </div>
     <div class="story-error"></div>`;
   storyItemBody(item, li);
   li.querySelector(".story-delete").addEventListener("click", () => deleteStoryItem(item.id));
+  li.querySelector(".story-copy").addEventListener("click", () => copyStoryItem(item.id));
+  li.querySelector(".story-paste").addEventListener("click", () => pasteStoryItem(item.id));
   attachStoryDrag(li, item.id);
   storyItemCreatedHook(li, item);
   return li;
@@ -416,6 +423,7 @@ function renderStory() {
   list.innerHTML = "";
   story.items.forEach((item) => list.appendChild(createStoryItemElement(item)));
   storyEl("storyEmpty").hidden = story.items.length > 0;
+  showStoryClipboard();
   const name = storyEl("storyName");
   if (document.activeElement !== name) name.value = story.name || "";
 }
@@ -428,6 +436,47 @@ function addStoryItem(type) {
   const last = items[items.length - 1];
   last?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   last?.querySelector(".story-text, .story-comment")?.focus();
+}
+
+// "Say: Hello there…", for tooltips and messages
+function describeStoryItem(item) {
+  const what = item.text || item.name || "";
+  const short = what.length > 30 ? what.slice(0, 30) + "…" : what;
+  return STORY_TYPE_LABELS[item.type] + (short ? `: ${short}` : "");
+}
+
+function copyStoryItem(id) {
+  const item = story.items.find((i) => i.id === id);
+  if (!item) return;
+  storyClipboard = { ...item };
+  showStoryClipboard();
+  const button = storyItemElement(id)?.querySelector(".story-copy");
+  if (button) {
+    button.textContent = "✓";
+    setTimeout(() => (button.textContent = "⧉"), 1000);
+  }
+}
+
+// afterId: paste below that block; none: at the end
+function pasteStoryItem(afterId = null) {
+  if (!storyClipboard) return;
+  const newId = nextStoryId();
+  setStory(pasteItem(story, storyClipboard, afterId, newId));
+  const li = storyItemElement(newId);
+  li?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  li?.classList.add("pasted");
+}
+
+// The 📋 buttons appear once a block has been copied
+function showStoryClipboard() {
+  const title = storyClipboard ? `Paste “${describeStoryItem(storyClipboard)}” below` : "";
+  storyEl("storyList").querySelectorAll(".story-paste").forEach((button) => {
+    button.hidden = !storyClipboard;
+    button.title = title;
+  });
+  const end = storyEl("storyPasteEnd");
+  end.hidden = !storyClipboard;
+  if (storyClipboard) end.title = `Paste “${describeStoryItem(storyClipboard)}” at the end`;
 }
 
 function hideStoryUndo() {
@@ -731,6 +780,7 @@ storyEl("storyAddEyes").addEventListener("click", () => addStoryItem("eyes"));
 storyEl("storyAddClearTablet").addEventListener("click", () => addStoryItem("clearTablet"));
 storyEl("storyAddMove").addEventListener("click", () => addStoryItem("move"));
 storyEl("storyAddRotate").addEventListener("click", () => addStoryItem("rotate"));
+storyEl("storyPasteEnd").addEventListener("click", () => pasteStoryItem());
 storyEl("storyAddComment").addEventListener("click", () => addStoryItem("comment"));
 storyEl("storyClearTabletBtn").addEventListener("click", clearScreen);
 storyEl("storyName").addEventListener("input", (e) => setStory({ ...story, name: e.target.value }, { render: false }));

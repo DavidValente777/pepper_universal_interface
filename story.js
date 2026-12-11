@@ -63,6 +63,14 @@ function moveItem(story, id, toIndex) {
   return restoreItem(without, removed.item, toIndex);
 }
 
+// Puts a fresh copy of `item` (new id, not played) right after the item
+// `afterId`, or at the end when there is no such item
+function pasteItem(story, item, afterId, newId) {
+  const copy = { ...item, id: newId, played: false };
+  const index = story.items.findIndex((i) => i.id === afterId);
+  return restoreItem(story, copy, index < 0 ? story.items.length : index + 1);
+}
+
 function resetMarks(story) {
   return { ...story, items: story.items.map((item) => ({ ...item, played: false })) };
 }
@@ -162,6 +170,7 @@ if (typeof module !== "undefined") {
     removeItem,
     restoreItem,
     moveItem,
+    pasteItem,
     resetMarks,
     validateStory,
     cleanStoryName,

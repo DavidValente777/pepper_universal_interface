@@ -168,3 +168,13 @@ test("validateStory keeps valid Move and Rotate items only", () => {
     { id: "id3", type: "rotate", played: false, direction: "right", degrees: 180 },
   ]);
 });
+
+test("pasteItem puts an unplayed copy with a new id below the target, or at the end", () => {
+  const start = storyOf(say("a"), say("b"));
+  const copied = { ...say("a", "Hello"), played: true };
+  const below = st.pasteItem(start, copied, "a", "c");
+  assert.deepEqual(ids(below), ["a", "c", "b"]);
+  assert.deepEqual(below.items[1], { id: "c", type: "say", text: "Hello", played: false });
+  assert.deepEqual(ids(st.pasteItem(start, copied, null, "d")), ["a", "b", "d"]);
+  assert.deepEqual(ids(start), ["a", "b"]); // unchanged
+});

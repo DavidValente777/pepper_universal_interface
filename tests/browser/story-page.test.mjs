@@ -239,3 +239,23 @@ test("+ Eye colour and + Clear tablet add their blocks", async () => {
   assert.deepEqual(result.items, [{ type: "eyes", color: "#ff0000" }, { type: "clearTablet" }]);
   assert.deepEqual(page.exceptions, []);
 });
+
+test("⧉ copies a block and 📋 pastes it below another one", async () => {
+  await fresh({ version: 1, eyeColor: "#ffffff", items: [say("a", "First"), say("b", "Second"), say("c", "Third")] });
+  const result = await page.evaluate(`
+    const rows = () => [...document.querySelectorAll("#storyList .story-item")];
+    const pasteHiddenBefore = rows().every((li) => li.querySelector(".story-paste").hidden)
+      && document.getElementById("storyPasteEnd").hidden;
+    rows()[0].querySelector(".story-copy").click();
+    const pasteShown = rows().every((li) => !li.querySelector(".story-paste").hidden);
+    rows()[2].querySelector(".story-paste").click();
+    document.getElementById("storyPasteEnd").click();
+    return { pasteHiddenBefore, pasteShown, title: rows()[0].querySelector(".story-paste").title,
+      texts: story.items.map((i) => i.text), ids: new Set(story.items.map((i) => i.id)).size };`);
+  assert.equal(result.pasteHiddenBefore, true);
+  assert.equal(result.pasteShown, true);
+  assert.equal(result.title, "Paste “Say: First” below");
+  assert.deepEqual(result.texts, ["First", "Second", "Third", "First", "First"]);
+  assert.equal(result.ids, 5);
+  assert.deepEqual(page.exceptions, []);
+});
